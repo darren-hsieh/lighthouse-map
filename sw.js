@@ -1,5 +1,5 @@
 // 離線快取：app 本體快取起來，Supabase 的資料一律走網路
-const VERSION = 'lh-v2';
+const VERSION = 'lh-v3';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'scene.js', 'store.js', 'data.js', 'config.js',
   'vendor/three.module.js', 'vendor/OrbitControls.js', 'assets/terrain.png', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];

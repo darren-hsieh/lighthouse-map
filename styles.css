@@ -5,7 +5,7 @@
   font-family: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f7; color: var(--ink); overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink); overscroll-behavior: none; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 #stage { position: fixed; inset: 0; touch-action: none; }
@@ -64,6 +64,13 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   border-radius: 26px 26px 0 0; padding: 10px 20px calc(var(--sb) + 22px); transform: translateY(105%);
   transition: transform .55s cubic-bezier(.2,.9,.25,1); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .sheet.open { transform: none; }
+.sheet.open.mini { transform: translateY(calc(100% - 116px - var(--sb))); overflow: hidden; cursor: pointer; }
+.sheet.dragging { transition: none; }
+.grip { cursor: grab; touch-action: none; }
+.grip::before { content: ''; display: block; height: 22px; margin: -10px -60px -12px; } /* 把手的點擊範圍大一點 */
+/* Safari 下方工具列後面露出的區域：平常和海同色，面板打開時跟面板同色 */
+html { background: #5cb6ea; }
+html:has(.sheet.open) { background: #fff; }
 .sheet.glass { background: rgba(255,255,255,.95); }
 #panel { z-index: 12; max-height: 78vh; }
 .grip { width: 40px; height: 5px; border-radius: 3px; background: rgba(31,45,68,.15); margin: 0 auto 12px; }
@@ -181,4 +188,4 @@ button.ghost { padding: 12px 14px; border-radius: 14px; background: var(--soft);
 #toast.on { transform: none; opacity: 1; }
 
 body.focus #topRight { opacity: 0; pointer-events: none; }
-@media (min-width: 700px) { .sheet { bottom: 16px; border-radius: 26px; max-height: 70vh; transform: translateY(calc(100% + 40px)); } .sheet.open { transform: none; } }
+@media (min-width: 700px) { .sheet { bottom: 16px; border-radius: 26px; max-height: 70vh; transform: translateY(calc(100% + 40px)); } .sheet.open { transform: none; } .sheet.open.mini { transform: translateY(calc(100% - 116px)); } }

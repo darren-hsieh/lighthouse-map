@@ -85,7 +85,32 @@ export class TaiwanScene {
     const x = fx | 0, y = fy | 0, tx = fx - x, ty = fy - y, i = y * W + x;
     return (arr[i] * (1 - tx) + arr[i + 1] * tx) * (1 - ty) + (arr[i + W] * (1 - tx) + arr[i + W + 1] * tx) * ty;
   }
-  groundY(m) { return m.lh.inset ? 1.0 : (LAND_TOP + Math.max(0, m.groundM) * Y_PER_M) * this.terrainScale; }
+  // 燈塔底座的高度：陸地上跟著地形一起升起；海中礁岩上的燈塔固定在海面
+  groundY(m) { return m.lh.inset ? 1.0 : m.onRock ? 0.45 : m.baseY * this.terrainScale; }
+  // 直接取地形網格的高度（和畫出來的地面一致）
+  meshHeightAt(x, z) {
+    const g = this.grid, fx = (x - XMIN) / (XMAX - XMIN) * g.NX, fz = (z - ZMIN) / (ZMAX - ZMIN) * g.NZ;
+    const i = clamp(Math.floor(fx), 0, g.NX - 1), j = clamp(Math.floor(fz), 0, g.NZ - 1), tx = fx - i, tz = fz - j;
+    const y = (ii, jj) => g.pos[(jj * (g.NX + 1) + ii) * 3 + 1];
+    return (y(i, j) * (1 - tx) + y(i + 1, j) * tx) * (1 - tz) + (y(i, j + 1) * (1 - tx) + y(i + 1, j + 1) * tx) * tz;
+  }
+  // 海岸邊的燈塔：在附近找一塊平的陸地頂面放上去；真的在海中礁岩上就放在海面的岩石上
+  #placeOnGround(p) {
+    const ok = (x, z) => {
+      const h = this.meshHeightAt(x, z);
+      // 底座四周都要是陸地頂面（不是岩壁斜面）
+      for (const [dx, dz] of [[0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) if (this.meshHeightAt(x + dx, z + dz) < LAND_TOP - 0.05) return null;
+      return h >= LAND_TOP - 0.05 ? h : null;
+    };
+    for (let r = 0; r <= 1.6; r += 0.2) {
+      const n = r === 0 ? 1 : Math.round(r * 10);
+      for (let k = 0; k < n; k++) {
+        const a = k / n * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, h = ok(x, z);
+        if (h != null) return { x, z, baseY: h, onRock: false };
+      }
+    }
+    return { x: p.x, z: p.z, baseY: 0.45, onRock: true };
+  }
 
   #lights() {
     // 光從西北方高處照下來（地圖慣用的山影方向），山脈陰影最清楚
@@ -170,6 +195,7 @@ export class TaiwanScene {
             diffuseColor.rgb = vec3(0.42,0.70,0.30);
           }`);
     };
+    this.grid = { pos, NX, NZ };
     this.terrain = new THREE.Mesh(g, m);
     this.terrain.scale.y = this.terrainScale;
     this.scene.add(this.terrain);
@@ -275,6 +301,8 @@ export class TaiwanScene {
     const roomGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.28, 16);
     const roofGeo = new THREE.ConeGeometry(0.24, 0.26, 16);
     const baseGeo = new THREE.CylinderGeometry(0.42, 0.5, 0.25, 16);
+    const rockGeo = new THREE.CylinderGeometry(0.5, 0.75, 1.6, 9); // 海中礁岩
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x9a6a40, roughness: 1, flatShading: true });
     const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .5 });
     const red = new THREE.MeshStandardMaterial({ color: 0xe0443a, roughness: .5 });
     const stone = new THREE.MeshStandardMaterial({ color: 0x8b7a66, roughness: 1 });
@@ -285,10 +313,12 @@ export class TaiwanScene {
 
     list.forEach((lh, i) => {
       const p = lh.inset ? this.insetPos.clone() : project(lh.lon, lh.lat);
-      const groundM = lh.inset ? 0 : Math.max(0, this.sampleHeightMeters(lh.lon, lh.lat));
+      const spot = lh.inset ? { x: p.x, z: p.z, baseY: 1, onRock: false } : this.#placeOnGround(p);
+      p.x = spot.x; p.z = spot.z;
       const g = new THREE.Group(); g.position.copy(p);
       const body = new THREE.Group(); g.add(body);
       const bs = new THREE.Mesh(baseGeo, stone); bs.position.y = 0.1; body.add(bs);
+      if (spot.onRock) { const rk = new THREE.Mesh(rockGeo, rockMat); rk.position.y = -0.7; body.add(rk); }
       const tw = new THREE.Mesh(towerGeo, white); tw.position.y = 0.95; body.add(tw);
       const bd = new THREE.Mesh(bandGeo, red); bd.position.y = 1.1; body.add(bd);
       const lampMat = new THREE.MeshStandardMaterial({ color: 0x8a93a6, emissive: 0xffb400, emissiveIntensity: 0, roughness: .3 });
@@ -316,7 +346,7 @@ export class TaiwanScene {
 
       this.scene.add(g);
       const lit = isLit(lh.id);
-      this.markers.set(lh.id, { lh, g, body, groundM, lampMat, glow, ring, beam, beamMat, label,
+      this.markers.set(lh.id, { lh, g, body, baseY: spot.baseY, onRock: spot.onRock, lampMat, glow, ring, beam, beamMat, label,
         lit, litT: lit ? 1 : 0, pop: 0, delay: 0.9 + i * 0.03 + (26.5 - (lh.inset ? 18 : lh.lat)) * 0.06, burst: 0 });
     });
   }

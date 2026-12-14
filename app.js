@@ -55,7 +55,7 @@ async function openLighthouse(id, fromHistory = false) {
   current = id; mode = 'view'; scene.focusId = id;
   document.body.classList.add('focus');
   $('#btnBack').hidden = false;
-  sheet.classList.remove('open');
+  sheet.classList.remove('open', 'mini');
   const fly = scene.flyTo(scene.focusPose(id), 1.7, { offset: 0.22 });
   setTimeout(() => { if (current === id) { renderCard(id); sheet.classList.add('open'); } }, 900);
   await fly;
@@ -63,7 +63,7 @@ async function openLighthouse(id, fromHistory = false) {
 
 function goOverview() {
   hidePeek(); current = null; scene.focusId = null; mode = 'view';
-  sheet.classList.remove('open');
+  sheet.classList.remove('open', 'mini');
   document.body.classList.remove('focus');
   $('#btnBack').hidden = true;
   scene.flyTo(scene.overviewPose(), 1.6, { offset: 0 });
@@ -300,6 +300,54 @@ function renderForm(id, justLit = false) {
     }
   };
 }
+
+// ───────── 下滑收起 ─────────
+// 燈塔卡片：下滑縮成底部一條（看得到地圖），再下滑回全台灣；上滑或點一下展開
+// 清單／設定：下滑關閉
+function setMini(on) {
+  sheet.classList.toggle('mini', on);
+  if (on) sheet.scrollTop = 0;
+  scene.viewOffsetTarget = on ? 0 : 0.22;
+}
+function enableSwipe(el, onSwipe) {
+  let y0 = 0, t0 = 0, dy = 0, tracking = false, dragging = false;
+  const miniShift = () => el.offsetHeight - 116 - (parseFloat(getComputedStyle(el).paddingBottom) - 22); // 和 CSS 的 .mini 一致
+  el.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    tracking = el.scrollTop <= 0 || el.classList.contains('mini');
+    y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0; dragging = false;
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (!tracking) return;
+    const d = e.touches[0].clientY - y0;
+    if (!dragging) {
+      if (Math.abs(d) < 8) return;
+      if (d < 0 && !el.classList.contains('mini')) { tracking = false; return; } // 往上是捲動內容
+      dragging = true; el.classList.add('dragging');
+    }
+    dy = d; e.preventDefault();
+    const base = el.classList.contains('mini') ? miniShift() : 0;
+    el.style.transform = `translateY(${Math.max(0, base + dy)}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false; el.classList.remove('dragging'); el.style.transform = '';
+    const v = dy / Math.max(1, performance.now() - t0);
+    const far = el.classList.contains('mini') ? 35 : 70;
+    onSwipe(dy > far || v > 0.6 ? 'down' : dy < -50 || v < -0.6 ? 'up' : null);
+  };
+  el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+  // 電腦：點上面的把手也能收合
+  el.addEventListener('click', e => { if (e.target.closest('.grip')) onSwipe(el.classList.contains('mini') ? 'up' : 'down'); });
+}
+enableSwipe(sheet, dir => {
+  if (!current) return;
+  const mini = sheet.classList.contains('mini');
+  if (dir === 'down') { if (mini) $('#btnBack').click(); else setMini(true); }
+  else if (dir === 'up' && mini) setMini(false);
+});
+sheet.addEventListener('click', e => { if (sheet.classList.contains('mini') && !e.target.closest('.grip')) { e.preventDefault(); e.stopPropagation(); setMini(false); } }, true);
+enableSwipe(panel, dir => { if (dir === 'down') history.back(); });
 
 // ───────── 清單 / 設定 ─────────
 function openPanel(html) {
