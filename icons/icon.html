@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><body style="margin:0"><canvas id="c"></canvas><script>
+function draw(size, maskable){const c=document.getElementById('c');c.width=c.height=size;const g=c.getContext('2d');const s=size/512;
+const bg=g.createLinearGradient(0,0,0,size);bg.addColorStop(0,'#1b2147');bg.addColorStop(.62,'#6d6aa6');bg.addColorStop(1,'#f4b38a');g.fillStyle=bg;g.fillRect(0,0,size,size);
+g.save();g.scale(s,s);if(maskable){g.translate(256,256);g.scale(.78,.78);g.translate(-256,-256);}
+const beam=g.createLinearGradient(256,0,512,0);beam.addColorStop(0,'rgba(255,214,130,.9)');beam.addColorStop(1,'rgba(255,214,130,0)');
+g.fillStyle=beam;g.beginPath();g.moveTo(256,170);g.lineTo(520,90);g.lineTo(520,250);g.closePath();g.fill();
+const beam2=g.createLinearGradient(256,0,0,0);beam2.addColorStop(0,'rgba(255,214,130,.6)');beam2.addColorStop(1,'rgba(255,214,130,0)');
+g.fillStyle=beam2;g.beginPath();g.moveTo(256,170);g.lineTo(-10,110);g.lineTo(-10,230);g.closePath();g.fill();
+const glow=g.createRadialGradient(256,170,0,256,170,90);glow.addColorStop(0,'rgba(255,230,160,1)');glow.addColorStop(1,'rgba(255,200,97,0)');g.fillStyle=glow;g.fillRect(150,70,212,212);
+g.fillStyle='#2f3a66';g.beginPath();g.moveTo(60,512);g.quadraticCurveTo(256,380,452,512);g.fill();
+g.fillStyle='#f6f2ea';g.beginPath();g.moveTo(222,430);g.lineTo(236,210);g.lineTo(276,210);g.lineTo(290,430);g.closePath();g.fill();
+g.fillStyle='#c4362f';g.fillRect(229,290,54,36);g.fillRect(226,370,60,34);
+g.fillStyle='#ffd36e';g.fillRect(232,152,48,46);
+g.fillStyle='#c4362f';g.beginPath();g.moveTo(222,154);g.lineTo(256,116);g.lineTo(290,154);g.closePath();g.fill();
+g.fillRect(222,196,68,14);
+g.restore();}
+</script></body></html>

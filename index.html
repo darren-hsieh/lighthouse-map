@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>台灣燈塔收集</title>
+<meta name="theme-color" content="#1b2147">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="燈塔收集">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="loader">
+  <div class="loader-lh"><div class="loader-beam"></div><div class="loader-tower"></div></div>
+  <p>正在點亮台灣…</p>
+</div>
+
+<header id="hud" class="glass">
+  <div class="hud-row"><span class="hud-lamp"></span><span>已亮燈 <b id="litCount">0</b> / <span id="totalCount">0</span></span></div>
+  <div class="hud-bar"><i id="litBar"></i></div>
+</header>
+
+<div id="topRight">
+  <button id="btnList" class="round glass" aria-label="燈塔清單"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <button id="btnSettings" class="round glass" aria-label="設定"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg></button>
+</div>
+
+<button id="btnBack" class="glass" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>全台灣</button>
+
+<section id="sheet" class="sheet glass" aria-live="polite"></section>
+<section id="panel" class="sheet glass"></section>
+
+<div id="login" hidden>
+  <form class="glass login-card" id="loginForm">
+    <div class="login-lh"></div>
+    <h1>台灣燈塔收集</h1>
+    <p>輸入你們兩個人的暗號，就能看到彼此的打卡和照片。</p>
+    <label>暗號<input id="loginKey" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+    <label>你的名字<input id="loginName" placeholder="例如：小安" maxlength="12" required></label>
+    <button class="primary" type="submit">開始收集燈塔</button>
+    <p class="err" id="loginErr"></p>
+  </form>
+</div>
+
+<div id="lightbox" hidden><img alt=""></div>
+<div id="toast"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
