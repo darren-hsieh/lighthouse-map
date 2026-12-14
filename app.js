@@ -14,7 +14,8 @@ const MOODS = ['🥰 好幸福', '😆 超好玩', '😌 好放鬆', '🌬️ �
 // ───────── 啟動 ─────────
 async function boot() {
   $('#totalCount').textContent = LIGHTHOUSES.length;
-  scene = new TaiwanScene($('#stage'), { onPick: id => openLighthouse(id) });
+  scene = new TaiwanScene($('#stage'), { onPick, onHover });
+  scene.afterRender = positionPeek;
   await scene.load('assets/terrain.png');
   scene.addLighthouses(LIGHTHOUSES, id => isLit(id));
   $('#loader').classList.add('done');
@@ -47,7 +48,7 @@ function updateCounter(animate) {
 
 // ───────── 飛到燈塔 / 返回 ─────────
 async function openLighthouse(id, fromHistory = false) {
-  closePanel();
+  closePanel(); hidePeek();
   if (!fromHistory) {
     if (current) history.replaceState({ lh: id }, ''); else history.pushState({ lh: id }, '');
   }
@@ -61,7 +62,7 @@ async function openLighthouse(id, fromHistory = false) {
 }
 
 function goOverview() {
-  current = null; scene.focusId = null; mode = 'view';
+  hidePeek(); current = null; scene.focusId = null; mode = 'view';
   sheet.classList.remove('open');
   document.body.classList.remove('focus');
   $('#btnBack').hidden = true;
@@ -74,6 +75,68 @@ addEventListener('popstate', e => {
   else if (current) goOverview();
   else closePanel();
 });
+
+// ───────── 小卡片：滑鼠移過或點第一下先看重點，第二下（或按按鈕）才飛過去 ─────────
+const peekEl = $('#peek');
+let peekId = null, peekByHover = false, peekHideTimer = 0;
+
+function onPick(id, pointerType) {
+  if (!id) { hidePeek(); return; }
+  if (id === current) { hidePeek(); return; }               // 已經在看這座
+  if (id === peekId && (!peekByHover || pointerType === 'mouse')) { openLighthouse(id); return; }
+  showPeek(id, false);
+}
+function onHover(id) {
+  clearTimeout(peekHideTimer);
+  if (id) { if (id !== peekId || !peekByHover) showPeek(id, true); }
+  else if (peekByHover) peekHideTimer = setTimeout(() => { if (!peekEl.matches(':hover')) hidePeek(); }, 250);
+}
+peekEl.addEventListener('mouseleave', () => { if (peekByHover) peekHideTimer = setTimeout(hidePeek, 250); });
+peekEl.addEventListener('mouseenter', () => clearTimeout(peekHideTimer));
+
+function showPeek(id, byHover) {
+  const lh = byId[id], c = store.getState().checkins[id];
+  const rows = store.getState().photos[id] || [];
+  const boat = lh.boat === 'yes' ? '<span class="tag boat">要搭船</span>' : '';
+  const meta = c
+    ? `<span class="tag" style="background:#fff1c2;color:#b86a00">已亮燈</span>${c.visited_on ? c.visited_on.replaceAll('-', '/') : esc(lh.region)}<br>${c.mood ? esc(c.mood.slice(0, 16)) : (rows.length ? `${rows.length} 張照片` : '還沒寫心情')}`
+    : `<span class="tag ${lh.open ? 'yes' : 'no'}">${lh.open ? '開放' : '不開放'}</span>${boat}<br>${esc(lh.region)}・還沒去過`;
+  peekEl.innerHTML = `<div class="pk-in">
+      <div class="pk-thumb ${c ? 'lit' : ''}">${c && rows.length ? '' : lighthouseSvg(!!c)}</div>
+      <div class="pk-body"><div class="pk-name">${esc(lh.name)}</div><div class="pk-meta">${meta}</div>
+        <button class="pk-go" type="button">${c ? '看我們的回憶 ›' : '看詳細・打卡 ›'}</button></div></div>`;
+  peekEl.querySelector('.pk-go').onclick = e => { e.stopPropagation(); openLighthouse(id); };
+  if (c && rows.length) store.photoUrls([rows[0]]).then(([u]) => {
+    const t = peekEl.querySelector('.pk-thumb'); if (u && peekId === id && t) t.style.backgroundImage = `url("${u}")`;
+  }).catch(() => {});
+  peekId = id; peekByHover = byHover; scene.peekId = id;
+  peekEl.classList.remove('on'); void peekEl.offsetWidth; peekEl.classList.add('on');
+  positionPeek();
+}
+function lighthouseSvg(lit) {
+  return `<svg viewBox="0 0 40 40" style="width:40px;height:40px;stroke:none">
+    ${lit ? '<circle cx="20" cy="11" r="10" fill="#ffc21a" opacity=".35"/>' : ''}
+    <path d="M14 36 L16.5 15 H23.5 L26 36 Z" fill="#fff" stroke="#c9d3de" stroke-width="1"/>
+    <path d="M15.6 22 H24.4 L24.9 26 H15.1 Z" fill="#e0443a"/>
+    <rect x="16" y="9" width="8" height="6" rx="1" fill="${lit ? '#ffd23f' : '#aeb8c6'}"/>
+    <path d="M14.5 9.5 L20 4.5 L25.5 9.5 Z" fill="#e0443a"/>
+    <rect x="11" y="35" width="18" height="3" rx="1.5" fill="#8b7a66"/></svg>`;
+}
+function hidePeek() { peekId = null; scene && (scene.peekId = null); peekEl.classList.remove('on'); }
+function positionPeek() {
+  if (!peekId) return;
+  const p = scene.screenOf(peekId);
+  if (!p || !p.visible) { peekEl.style.visibility = 'hidden'; return; }
+  peekEl.style.visibility = '';
+  const w = peekEl.offsetWidth, h = peekEl.offsetHeight, m = 10;
+  const x = Math.max(m, Math.min(innerWidth - w - m, p.x - w / 2));
+  let y = p.y - h - 14;
+  const below = y < 70;                         // 太靠上就改放在燈塔下方
+  if (below) y = p.y + 60;
+  peekEl.style.transform = `translate(${x}px, ${y}px)`;
+  peekEl.style.setProperty('--arrow', `${Math.max(18, Math.min(w - 18, p.x - x))}px`);
+  peekEl.classList.toggle('below', below);
+}
 
 // ───────── 卡片 ─────────
 function renderCard(id) {
