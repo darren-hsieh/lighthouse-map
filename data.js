@@ -99,8 +99,8 @@ export const LIGHTHOUSES = [
     hours: '不開放參觀', transport: '位於南沙群島，一般民眾無法前往。', boat: 'yes', inset: true },
 ];
 
-// 預設已亮燈（首次使用、尚未連線時也會顯示）
-// 有專屬 3D 模型的燈塔（assets/lighthouses/<id>.glb，由 tools/build-lighthouses.py 產生），其他的用共用造型
-export const MODEL_IDS = ['kaohsiung', 'eluanbi', 'fuguijiao'];
+// 每座燈塔都有專屬 3D 模型（assets/lighthouses/<id>.glb，由 tools/build-lighthouses.py 產生）；載入失敗時改用共用造型
+export const MODEL_IDS = LIGHTHOUSES.map(lh => lh.id);
 
+// 預設已亮燈（首次使用、尚未連線時也會顯示）
 export const DEFAULT_LIT = ['kaohsiung'];

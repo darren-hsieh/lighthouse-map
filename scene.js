@@ -13,6 +13,7 @@ const Y_PER_M = S / 111000 * EXAG;
 const LAND_TOP = 4.2;                            // 陸塊厚度（海平面以上的岩壁高度）
 const SEA_FLOOR = -3;
 const HERO = 3.4, ISLE_R = 1.6;                    // 點進專屬模型時的放大倍率、小島底座半徑
+const CROWD = 6.5;                                 // 小島攤開時，這個距離內的其他燈塔先收起來
 const INSET = { lon: 118.95, lat: 22.25 };       // 太平島示意位置（左下角小框）
 
 export function project(lon, lat) { return new THREE.Vector3((lon - LONC) * KX * S, 0, (LATC - lat) * S); }
@@ -323,7 +324,7 @@ export class TaiwanScene {
       const body = new THREE.Group(); g.add(body);
       const classic = new THREE.Group(); body.add(classic);   // 共用造型，載入專屬模型後隱藏
       const bs = new THREE.Mesh(baseGeo, stone); bs.position.y = 0.1; classic.add(bs);
-      if (spot.onRock) { const rk = new THREE.Mesh(rockGeo, rockMat); rk.position.y = -0.7; body.add(rk); }
+      let rock = null; if (spot.onRock) { rock = new THREE.Mesh(rockGeo, rockMat); rock.position.y = -0.7; body.add(rock); }
       const tw = new THREE.Mesh(towerGeo, white); tw.position.y = 0.95; classic.add(tw);
       const bd = new THREE.Mesh(bandGeo, red); bd.position.y = 1.1; classic.add(bd);
       const lampMat = new THREE.MeshStandardMaterial({ color: 0x8a93a6, emissive: 0xffb400, emissiveIntensity: 0, roughness: .3 });
@@ -351,7 +352,7 @@ export class TaiwanScene {
 
       this.scene.add(g);
       const lit = isLit(lh.id);
-      this.markers.set(lh.id, { lh, g, body, classic, heroT: 0, lift: 0, baseY: spot.baseY, onRock: spot.onRock, lampMat, glow, ring, beam, beamMat, label,
+      this.markers.set(lh.id, { lh, g, body, classic, rock, heroT: 0, lift: 0, lampY: 1.85, topY: 2.24, baseY: spot.baseY, onRock: spot.onRock, lampMat, glow, ring, beam, beamMat, label,
         lit, litT: lit ? 1 : 0, pop: 0, delay: 0.9 + i * 0.03 + (26.5 - (lh.inset ? 18 : lh.lat)) * 0.06, burst: 0 });
     });
   }
@@ -366,6 +367,10 @@ export class TaiwanScene {
         const surround = root.getObjectByName('surround'), lamp = root.getObjectByName('lamp');
         lamp.material.emissive.setHex(0xffb400); lamp.material.emissiveIntensity = 0;
         surround.visible = false;
+        // 每座塔高度不同，光暈、光束、名字都跟著實際的燈室走
+        m.lampY = new THREE.Box3().setFromObject(lamp).getCenter(new THREE.Vector3()).y;
+        m.topY = new THREE.Box3().setFromObject(root.getObjectByName('tower')).max.y;
+        m.glow.position.y = m.beam.position.y = m.lampY;
         m.body.add(root); m.classic.visible = false;
         m.lampMat = lamp.material; m.surround = surround;
         // 小島要蓋過底下起伏的地形
@@ -399,12 +404,12 @@ export class TaiwanScene {
   }
 
   markerWorld(id) {
-    const m = this.markers.get(id); const v = m.g.position.clone(); v.y += 1.9 * m.g.scale.y; return v;
+    const m = this.markers.get(id); const v = m.g.position.clone(); v.y += m.lampY * m.g.scale.y; return v;
   }
   // 燈塔頂端在螢幕上的位置（給小卡片定位用）
   screenOf(id) {
     const m = this.markers.get(id); if (!m) return null;
-    const v = m.g.position.clone(); v.y += 2.3 * m.g.scale.y; v.project(this.camera);
+    const v = m.g.position.clone(); v.y += (m.topY + 0.06) * m.g.scale.y; v.project(this.camera);
     return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, visible: v.z < 1 };
   }
 
@@ -484,7 +489,8 @@ export class TaiwanScene {
     const rect = this.renderer.domElement.getBoundingClientRect();
     let best = null, bestD = 36;
     for (const [id, m] of this.markers) {
-      for (const h of [0.3, 1.9]) {
+      if (m.crowd > 0.5) continue;
+      for (const h of [0.3, m.lampY]) {
         const v = m.g.position.clone(); v.y += h * m.g.scale.y;
         v.project(this.camera); if (v.z > 1) continue;
         const sx = (v.x + 1) / 2 * rect.width, sy = (1 - v.y) / 2 * rect.height;
@@ -542,18 +548,31 @@ export class TaiwanScene {
     }
 
     const labelsOn = camDist < 130;
-    let heroMax = 0;
+    const heroes = [];
+    for (const [id, m] of this.markers) {
+      const hero = m.surround && id === this.focusId ? 1 : 0;
+      m.heroT += (hero - m.heroT) * Math.min(1, dt * (hero ? 2.4 : 5));
+      if (m.heroT > 0.02) heroes.push(m);
+    }
+    const heroMax = Math.max(0, ...heroes.map(m => m.heroT));
+    // 攤開的小島在畫面上佔的範圍，別座燈塔的名字不要壓在上面
+    const ppu = this.h / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const isles = heroes.filter(m => m.heroT > 0.5).map(m => {
+      const v = m.g.position.clone().project(this.camera), k = ppu / this.camera.position.distanceTo(m.g.position) * m.g.scale.x;
+      return { m, x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, r: ISLE_R * k + 24, up: m.topY * k + 60 };
+    });
     for (const [id, m] of this.markers) {
       const sinceIntro = this.introStart == null ? 0 : now - this.introStart - m.delay;
       m.pop = clamp(sinceIntro / 0.6, 0, 1);
       const camToMarker = this.camera.position.distanceTo(m.g.position);
-      const s = clamp(camToMarker * 0.011, 0.85, 7) * (m.pop > 0 ? easeOutBack(m.pop) : 0);
-      const hero = m.surround && id === this.focusId ? 1 : 0;
-      m.heroT += (hero - m.heroT) * Math.min(1, dt * (hero ? 2.4 : 5));
-      heroMax = Math.max(heroMax, m.heroT);
+      // 隔壁的小島攤開時先收起來，不然會插在人家的島上（例如基隆和球子山只差一公里）
+      m.crowd = 0;
+      for (const h of heroes) if (h !== m && Math.hypot(h.g.position.x - m.g.position.x, h.g.position.z - m.g.position.z) < CROWD) m.crowd = Math.max(m.crowd, h.heroT);
+      const s = clamp(camToMarker * 0.011, 0.85, 7) * (m.pop > 0 ? easeOutBack(m.pop) : 0) * (1 - m.crowd);
       if (m.surround) {
         m.surround.visible = m.heroT > 0.02;
         m.surround.scale.setScalar(Math.max(m.heroT, 1e-3));
+        if (m.rock) m.rock.scale.setScalar(Math.max(1 - m.heroT, 1e-3));   // 小島出現後，底下的礁石就不用了
       }
       m.g.scale.setScalar(Math.max(s * (1 + (HERO - 1) * m.heroT), 1e-3));
       m.g.position.y = this.groundY(m) + m.lift * m.heroT;
@@ -572,11 +591,13 @@ export class TaiwanScene {
       m.beam.rotation.y = now * 1.1 + m.delay * 5;
       m.burst = Math.max(0, m.burst - dt * 0.8);
 
-      const show = m.pop >= 1 && id !== this.peekId && (labelsOn || id === this.focusId || m.lit);
+      const show = m.pop >= 1 && m.crowd < 0.5 && id !== this.peekId && (labelsOn || id === this.focusId || m.lit);
       if (show) {
-        const v = m.g.position.clone(); v.y += 2.6 * m.g.scale.y; v.project(this.camera);
-        if (v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1) {
-          m.label.style.transform = `translate(${(v.x + 1) / 2 * this.w}px, ${(1 - v.y) / 2 * this.h}px) translate(-50%,-100%)`;
+        const v = m.g.position.clone(); v.y += (m.topY + 0.3) * m.g.scale.y; v.project(this.camera);
+        const lx = (v.x + 1) / 2 * this.w, ly = (1 - v.y) / 2 * this.h;
+        const onIsle = isles.some(i => i.m !== m && Math.abs(lx - i.x) < i.r && ly > i.y - i.up && ly < i.y + i.r);
+        if (v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && !onIsle) {
+          m.label.style.transform = `translate(${lx}px, ${ly}px) translate(-50%,-100%)`;
           m.label.classList.toggle('lit', m.lit); m.label.classList.add('on');
         } else m.label.classList.remove('on');
       } else m.label.classList.remove('on');
