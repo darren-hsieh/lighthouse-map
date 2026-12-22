@@ -1,6 +1,7 @@
 // 3D 台灣（明亮插畫風）：有厚度的陸塊、飽和綠色山脈、亮藍海面、白雲、燈塔燈號、鏡頭飛行
 import * as THREE from './vendor/three.module.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
 
 // 與 tools/build-heightmap.mjs 相同的範圍
 const LON0 = 118.0, LON1 = 122.3, LAT0 = 21.7, LAT1 = 26.6;
@@ -11,6 +12,7 @@ const EXAG = 5.5;                                // 山的垂直誇張倍率
 const Y_PER_M = S / 111000 * EXAG;
 const LAND_TOP = 4.2;                            // 陸塊厚度（海平面以上的岩壁高度）
 const SEA_FLOOR = -3;
+const HERO = 3.4, ISLE_R = 1.6;                    // 點進專屬模型時的放大倍率、小島底座半徑
 const INSET = { lon: 118.95, lat: 22.25 };       // 太平島示意位置（左下角小框）
 
 export function project(lon, lat) { return new THREE.Vector3((lon - LONC) * KX * S, 0, (LATC - lat) * S); }
@@ -55,6 +57,7 @@ export class TaiwanScene {
     container.appendChild(this.labelLayer);
 
     this.#lights(); this.#sky();
+    this.heroLight = new THREE.DirectionalLight(0xffffff, 0); this.scene.add(this.heroLight, this.heroLight.target);
     this.#bindPointer();
     addEventListener('resize', () => this.resize()); this.resize();
     this.renderer.setAnimationLoop(() => this.#tick());
@@ -317,13 +320,14 @@ export class TaiwanScene {
       p.x = spot.x; p.z = spot.z;
       const g = new THREE.Group(); g.position.copy(p);
       const body = new THREE.Group(); g.add(body);
-      const bs = new THREE.Mesh(baseGeo, stone); bs.position.y = 0.1; body.add(bs);
+      const classic = new THREE.Group(); body.add(classic);   // 共用造型，載入專屬模型後隱藏
+      const bs = new THREE.Mesh(baseGeo, stone); bs.position.y = 0.1; classic.add(bs);
       if (spot.onRock) { const rk = new THREE.Mesh(rockGeo, rockMat); rk.position.y = -0.7; body.add(rk); }
-      const tw = new THREE.Mesh(towerGeo, white); tw.position.y = 0.95; body.add(tw);
-      const bd = new THREE.Mesh(bandGeo, red); bd.position.y = 1.1; body.add(bd);
+      const tw = new THREE.Mesh(towerGeo, white); tw.position.y = 0.95; classic.add(tw);
+      const bd = new THREE.Mesh(bandGeo, red); bd.position.y = 1.1; classic.add(bd);
       const lampMat = new THREE.MeshStandardMaterial({ color: 0x8a93a6, emissive: 0xffb400, emissiveIntensity: 0, roughness: .3 });
-      const room = new THREE.Mesh(roomGeo, lampMat); room.position.y = 1.84; body.add(room);
-      const roof = new THREE.Mesh(roofGeo, red); roof.position.y = 2.11; body.add(roof);
+      const room = new THREE.Mesh(roomGeo, lampMat); room.position.y = 1.84; classic.add(room);
+      const roof = new THREE.Mesh(roofGeo, red); roof.position.y = 2.11; classic.add(roof);
 
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffc21a, transparent: true, depthWrite: false, opacity: 0, fog: false }));
       glow.position.y = 1.85; body.add(glow);
@@ -346,9 +350,32 @@ export class TaiwanScene {
 
       this.scene.add(g);
       const lit = isLit(lh.id);
-      this.markers.set(lh.id, { lh, g, body, baseY: spot.baseY, onRock: spot.onRock, lampMat, glow, ring, beam, beamMat, label,
+      this.markers.set(lh.id, { lh, g, body, classic, heroT: 0, lift: 0, baseY: spot.baseY, onRock: spot.onRock, lampMat, glow, ring, beam, beamMat, label,
         lit, litT: lit ? 1 : 0, pop: 0, delay: 0.9 + i * 0.03 + (26.5 - (lh.inset ? 18 : lh.lat)) * 0.06, burst: 0 });
     });
+  }
+
+  // 專屬 3D 模型：載入失敗就繼續用共用造型
+  async loadModels(ids, urlOf) {
+    const loader = new GLTFLoader();
+    await Promise.all(ids.map(async id => {
+      const m = this.markers.get(id); if (!m) return;
+      try {
+        const root = (await loader.loadAsync(urlOf(id))).scene;
+        const surround = root.getObjectByName('surround'), lamp = root.getObjectByName('lamp');
+        lamp.material.emissive.setHex(0xffb400); lamp.material.emissiveIntensity = 0;
+        surround.visible = false;
+        m.body.add(root); m.classic.visible = false;
+        m.lampMat = lamp.material; m.surround = surround;
+        // 小島要蓋過底下起伏的地形
+        const R = ISLE_R * HERO * 0.85; let top = m.baseY;
+        for (let k = 0; k < 48; k++) {
+          const a = k / 16 * Math.PI * 2, r = R * (1 + (k / 16 | 0)) / 3;
+          top = Math.max(top, this.meshHeightAt(m.g.position.x + Math.cos(a) * r, m.g.position.z + Math.sin(a) * r));
+        }
+        m.lift = top - m.baseY + 0.1;
+      } catch (e) { console.warn('模型載入失敗', id, e); }
+    }));
   }
 
   setLit(id, lit, celebrate = false) {
@@ -389,6 +416,11 @@ export class TaiwanScene {
   focusPose(id) {
     const m = this.markers.get(id);
     const target = m.g.position.clone(); target.y = this.groundY(m) + 1;
+    const theta0 = this.camera.position.clone().sub(this.controls.target);
+    if (m.surround) {                             // 專屬模型：靠近一點、從側面看整座小島
+      target.y += m.lift + 1.2;
+      return { target, r: 36, phi: 1.12, theta: new THREE.Spherical().setFromVector3(theta0).theta * 0.15 };
+    }
     const cur = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
     return { target, r: m.lh.inset ? 46 : 46, phi: 0.8, theta: cur.theta * 0.3 };
   }
@@ -503,22 +535,31 @@ export class TaiwanScene {
     }
 
     const labelsOn = camDist < 130;
+    let heroMax = 0;
     for (const [id, m] of this.markers) {
       const sinceIntro = this.introStart == null ? 0 : now - this.introStart - m.delay;
       m.pop = clamp(sinceIntro / 0.6, 0, 1);
       const camToMarker = this.camera.position.distanceTo(m.g.position);
       const s = clamp(camToMarker * 0.011, 0.85, 7) * (m.pop > 0 ? easeOutBack(m.pop) : 0);
-      m.g.scale.setScalar(Math.max(s, 1e-3));
-      m.g.position.y = this.groundY(m);
+      const hero = m.surround && id === this.focusId ? 1 : 0;
+      m.heroT += (hero - m.heroT) * Math.min(1, dt * (hero ? 2.4 : 5));
+      heroMax = Math.max(heroMax, m.heroT);
+      if (m.surround) {
+        m.surround.visible = m.heroT > 0.02;
+        m.surround.scale.setScalar(Math.max(m.heroT, 1e-3));
+      }
+      m.g.scale.setScalar(Math.max(s * (1 + (HERO - 1) * m.heroT), 1e-3));
+      m.g.position.y = this.groundY(m) + m.lift * m.heroT;
 
       const goal = m.lit && m.pop >= 1 ? 1 : 0;
       m.litT += (goal - m.litT) * Math.min(1, dt * (goal ? 2.2 : 4));
       const pulse = 0.5 + 0.5 * Math.sin(now * 2.2 + m.delay * 10);
       m.lampMat.emissiveIntensity = m.litT * (2.2 + pulse * 0.8);
       m.lampMat.color.setHex(m.litT > .5 ? 0xfff2b0 : 0x8a93a6);
-      m.glow.material.opacity = m.litT * (0.75 + 0.2 * pulse);
-      m.glow.scale.setScalar(2.6 + m.litT * 1.6 + m.burst * 8 + pulse * 0.4);
-      m.ring.material.opacity = m.litT * (0.55 + 0.35 * pulse);
+      const near = 1 - m.heroT;                   // 靠近看專屬模型時收小光暈，塔身才看得到原本的顏色
+      m.glow.material.opacity = m.litT * (0.75 + 0.2 * pulse) * (0.45 + 0.55 * near);
+      m.glow.scale.setScalar((2.6 + m.litT * 1.6 + pulse * 0.4) * (0.3 + 0.7 * near) + m.burst * 8);
+      m.ring.material.opacity = m.litT * (0.55 + 0.35 * pulse) * near;
       m.ring.scale.setScalar(1 + pulse * 0.25);
       m.beamMat.uniforms.strength.value = m.litT;
       m.beam.rotation.y = now * 1.1 + m.delay * 5;
@@ -533,6 +574,9 @@ export class TaiwanScene {
         } else m.label.classList.remove('on');
       } else m.label.classList.remove('on');
     }
+    // 補光從鏡頭方向打過來，專屬模型的正面才不會在陰影裡
+    this.heroLight.intensity = heroMax * 1.5;
+    this.heroLight.position.copy(this.camera.position); this.heroLight.target.position.copy(this.controls.target);
     if (this.effects) this.effects = this.effects.filter(fn => fn(now));
     this.renderer.render(this.scene, this.camera);
     this.afterRender?.();

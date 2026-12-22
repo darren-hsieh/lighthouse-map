@@ -100,4 +100,7 @@ export const LIGHTHOUSES = [
 ];
 
 // 預設已亮燈（首次使用、尚未連線時也會顯示）
+// 有專屬 3D 模型的燈塔（assets/lighthouses/<id>.glb，由 tools/build-lighthouses.py 產生），其他的用共用造型
+export const MODEL_IDS = ['kaohsiung', 'eluanbi', 'fuguijiao'];
+
 export const DEFAULT_LIT = ['kaohsiung'];

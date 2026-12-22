@@ -9,6 +9,7 @@
 - `data.js`：36 座燈塔資料（交通部航港局「燈塔資訊」）
 - `config.js`：Supabase 網址與 publishable key、附近打卡距離
 - `assets/terrain.png`：高程圖，由 `tools/build-heightmap.mjs` 從 AWS Terrain Tiles 產生
+- `assets/lighthouses/*.glb`：燈塔專屬 3D 模型，由 `tools/build-lighthouses.py`（Blender）產生；要用專屬模型的燈塔列在 `data.js` 的 `MODEL_IDS`，新增時也要加進 `sw.js` 的 `SHELL`
 - `sw.js` / `manifest.webmanifest` / `icons/`：PWA 離線快取與桌面圖示
 
 ## 本機預覽
@@ -39,4 +40,10 @@ python3 -m http.server 8765
 ```
 npm i pngjs   # 裝在任意資料夾
 node tools/build-heightmap.mjs <該資料夾的 node_modules> assets/terrain.png
+```
+
+## 重新產生燈塔模型
+```
+pip install bpy==5.2.6     # 需要 Python 3.13
+python tools/build-lighthouses.py assets/lighthouses kaohsiung eluanbi fuguijiao
 ```

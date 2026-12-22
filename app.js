@@ -1,4 +1,4 @@
-import { LIGHTHOUSES, SOURCE_URL } from './data.js';
+import { LIGHTHOUSES, SOURCE_URL, MODEL_IDS } from './data.js';
 import * as store from './store.js';
 import { settings } from './store.js';
 import { TaiwanScene } from './scene.js';
@@ -18,6 +18,7 @@ async function boot() {
   scene.afterRender = positionPeek;
   await scene.load('assets/terrain.png');
   scene.addLighthouses(LIGHTHOUSES, id => isLit(id));
+  scene.loadModels(MODEL_IDS, id => `assets/lighthouses/${id}.glb`);
   $('#loader').classList.add('done');
   setTimeout(() => $('#hud').classList.add('show'), 900);
   updateCounter(false);
