@@ -374,11 +374,10 @@ export class TaiwanScene {
         m.body.add(root); m.classic.visible = false;
         m.lampMat = lamp.material; m.surround = surround;
         // 小島要蓋過底下起伏的地形
-        const R = ISLE_R * HERO * 0.85; let top = m.baseY;
-        for (let k = 0; k < 48; k++) {
-          const a = k / 16 * Math.PI * 2, r = R * (1 + (k / 16 | 0)) / 3;
-          top = Math.max(top, this.meshHeightAt(m.g.position.x + Math.cos(a) * r, m.g.position.z + Math.sin(a) * r));
-        }
+        // （澎湖那種又細又高的小島很窄，要密一點取樣才不會漏掉，不然岩柱會從小島中間穿出來）
+        const R = ISLE_R * HERO * 0.85, q = 0.25; let top = m.baseY;
+        for (let x = -R; x <= R; x += q) for (let z = -R; z <= R; z += q)
+          if (x * x + z * z <= R * R) top = Math.max(top, this.meshHeightAt(m.g.position.x + x, m.g.position.z + z));
         m.lift = top - m.baseY + 0.1;
       } catch (e) { console.warn('模型載入失敗', id, e); }
     }));
