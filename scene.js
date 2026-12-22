@@ -17,6 +17,7 @@ const INSET = { lon: 118.95, lat: 22.25 };       // 太平島示意位置（左�
 
 export function project(lon, lat) { return new THREE.Vector3((lon - LONC) * KX * S, 0, (LATC - lat) * S); }
 const XMIN = project(LON0, 0).x, XMAX = project(LON1, 0).x, ZMIN = project(0, LAT1).z, ZMAX = project(0, LAT0).z;
+const PAN = { x0: XMIN, x1: XMAX, z0: ZMIN, z1: ZMAX };   // 移動地圖的範圍
 
 const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const easeOutBack = t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
@@ -49,7 +50,7 @@ export class TaiwanScene {
     c.maxPolarAngle = 1.3; c.minPolarAngle = 0.05;
     c.screenSpacePanning = false;
     c.zoomToCursor = true;
-    c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };   // 一指移動地圖；兩指轉視角、開合縮放
     c.enabled = false;
 
     this.labelLayer = document.createElement('div');
@@ -460,7 +461,8 @@ export class TaiwanScene {
   // ───────── 點擊 / 滑鼠移過 ─────────
   #bindPointer() {
     const el = this.renderer.domElement; let down = null, hoverId = null, raf = 0;
-    el.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    el.addEventListener('pointerdown', e => { down = !e.isPrimary ? null : {   // 第二根手指放上來就不算點擊
+       x: e.clientX, y: e.clientY, t: performance.now() }; });
     el.addEventListener('pointerup', e => {
       if (!down || this.flight) { down = null; return; }
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t; down = null;
@@ -509,7 +511,12 @@ export class TaiwanScene {
   #tick() {
     const dt = Math.min(this.clock.getDelta(), 0.05), now = this.clock.elapsedTime;
     this.#updateFlight(now);
-    if (!this.flight) this.controls.update();
+    if (!this.flight) {
+      this.controls.update();
+      // 一指就能移動，別讓人滑到地圖外面找不到路
+      const t = this.controls.target, dx = clamp(t.x, PAN.x0, PAN.x1) - t.x, dz = clamp(t.z, PAN.z0, PAN.z1) - t.z;
+      if (dx || dz) { t.x += dx; t.z += dz; this.camera.position.x += dx; this.camera.position.z += dz; }
+    }
 
     if (Math.abs(this.viewOffset - this.viewOffsetTarget) > 1e-4) {
       this.viewOffset += (this.viewOffsetTarget - this.viewOffset) * Math.min(1, dt * 5);
